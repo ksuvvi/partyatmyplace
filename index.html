@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="My Life">
+<link rel="apple-touch-icon" href="icon.png"><title>My Life</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101a2e;color:#eef3ff;font:16px/1.45 ui-rounded,-apple-system,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px 40px}
+main{max-width:1000px;margin:auto;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+header,.wide{grid-column:1/-1}h1{margin:0}h2{margin:0 0 6px;font-size:1.2rem;color:var(--c)}
+section{background:#1a2742;border-radius:18px;padding:18px;border-top:5px solid var(--c);cursor:pointer}
+dialog{width:min(640px,94vw);max-height:88vh;background:#1a2742;color:inherit;border:2px solid #3c5184;border-radius:20px;padding:20px}dialog::backdrop{background:#000a}
+button,input,select{font:inherit;color:inherit;background:#27385c;border:0;border-radius:10px;padding:9px 12px;min-height:42px;max-width:100%}
+button{cursor:pointer}form{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}label{display:grid;font-size:.85rem;gap:2px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0}
+.bar{height:12px;background:#27385c;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--c,#5eead4)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:6px 0}.cal .on{outline:2px solid #5eead4}
+.big{font-size:2rem;font-weight:700}
+</style>
+<main id="m"></main><dialog id="d"></dialog>
+<script>
+const K='life',$=s=>document.querySelector(s);
+const iso=(d=new Date)=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const day=s=>new Date(s+'T12:00'),ago=n=>iso(new Date(Date.now()-n*864e5));
+const blank={name:'',tasks:[],school:[],runs:[],energy:[],money:[],events:[],review:[],habits:{},quit:'2027-01-01',best:0,weekly:0,limit:0,goal:'',price:0};
+let S={...blank},open='',sel=iso(),month=iso().slice(0,7),edit=null;
+try{S={...S,...JSON.parse(localStorage[K]||'{}')}}catch(e){}
+const save=()=>{try{localStorage[K]=JSON.stringify(S)}catch(e){alert('Could not save on this device')}};
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const eur=n=>'€'+(+n).toFixed(2),bar=(v,max)=>`<div class="bar"><i style="width:${max>0?Math.max(0,Math.min(100,v/max*100)):0}%"></i></div>`;
+const free=()=>Math.max(0,Math.round((day(iso())-day(S.quit))/864e5)+1);
+const F={ // [field, label, type or options]
+tasks:[['text','Task']],
+school:[['text','Homework or test'],['date','Due','date']],
+runs:[['date','Date','date'],['km','Distance (km)','number'],['text','How it felt']],
+energy:[['date','Date','date'],['level','Energy 1–5',[3,1,2,4,5]],['bed','Bedtime','time'],['wake','Woke','time'],['activity','Activity',['Rest','Walk','Run','Other']],['caffeine','Caffeine and time'],['craving','Craving 0–5',[0,1,2,3,4,5]]],
+money:[['date','Date','date'],['type','Type',['Spent','Got']],['amt','Amount €','number'],['cat','Category',['Food','Clothes','Going out','Games','Other']],['text','On what']],
+events:[['date','Date','date'],['text','Plan, birthday or run']],
+review:[['date','Date','date'],['text','Win, note or next focus']]};
+const need=['text','date','km','amt'];
+const form=k=>{const r=edit&&edit[0]==k?S[k][edit[1]]:{date:k=='events'?sel:iso()};
+return `<form data-k="${k}">${F[k].map(([n,l,t='text'])=>`<label>${l}${Array.isArray(t)?`<select name="${n}">${t.map(o=>`<option ${r[n]==o?'selected':''}>${o}</option>`).join('')}</select>`:`<input name="${n}" type="${t}" ${t=='number'?'step="0.01" min="0"':''} ${need.includes(n)?'required':''} value="${esc(r[n])}">`}</label>`).join('')}<button>${edit&&edit[0]==k?'Save':'Add'}</button></form>`};
+const show=(k,r)=>k=='tasks'?(r.done?'✅ ':'⬜ ')+esc(r.text):k=='money'?`${r.date} · ${r.type} ${eur(r.amt)} · ${esc(r.cat)} · ${esc(r.text)}`:k=='energy'?`${r.date} · energy ${r.level}/5 · ${esc(r.activity)}`:k=='runs'?`${r.date} · ${esc(r.km)} km ${esc(r.text)}`:`${r.date} · ${esc(r.text)}`;
+const list=(k,keep=()=>1)=>S[k].map((r,i)=>[r,i]).filter(([r])=>keep(r)).sort((a,b)=>k=='school'?a[0].date.localeCompare(b[0].date):String(b[0].date).localeCompare(String(a[0].date))).map(([r,i])=>`<div class="row"><span ${k=='tasks'?`data-a="done" data-i="${i}"`:''}>${show(k,r)}</span><span><button data-a="edit" data-k="${k}" data-i="${i}">Edit</button> <button data-a="del" data-k="${k}" data-i="${i}">Delete</button></span></div>`).join('')||'<p>Nothing yet.</p>';
+const habit=()=>['Read 10 pages','Lights out by 10pm'].map(h=>{const done=(S.habits[h]||[]);return `<div class="row"><span>${h}</span><button data-a="habit" data-h="${h}">${done.includes(iso())?'✅ Done':'⬜ Tick'}</button></div><div>${[6,5,4,3,2,1,0].map(n=>done.includes(ago(n))?'●':'○').join(' ')}</div>`}).join('');
+const top=(m,key)=>{const t={};m.forEach(r=>t[key(r)]=(t[key(r)]||0)+ +r.amt);const e=Object.entries(t).sort((a,b)=>b[1]-a[1])[0];return e?`${e[0]} (${eur(e[1])})`:'not enough entries'};
+function money(full){const bal=S.money.reduce((a,r)=>a+(r.type=='Got'?1:-1)*r.amt,0),sp=S.money.filter(r=>r.type=='Spent'),wk=sp.filter(r=>r.date>ago(7)&&r.date<=iso()).reduce((a,r)=>a+ +r.amt,0);
+let h=`<div class="big">${eur(bal)}</div><p>Last 7 days: ${eur(wk)}${S.limit?` of ${eur(S.limit)}${wk>S.limit?' (over limit)':''}`:''}</p>${S.goal?`<p>${esc(S.goal)}: ${eur(S.price)}</p>${bar(bal,S.price)}`:''}`;
+if(full)h+=`<p>Biggest day: ${top(sp,r=>day(r.date).toLocaleDateString('en-IE',{weekday:'long'}))}<br>Biggest month: ${top(sp,r=>r.date.slice(0,7))}<br>Biggest category: ${top(sp,r=>r.cat)}<br>Saved by quitting: ${eur(S.weekly*free()/7)}</p>`+set([['goal','Saving for','text'],['price','Price €','number'],['limit','Weekly limit €','number'],['weekly','Old weekly nicotine spend €','number']])+form('money')+list('money');return h}
+const set=a=>`<form data-k="set">${a.map(([n,l,t])=>`<label>${l}<input name="${n}" type="${t}" step="any" value="${esc(S[n]||'')}"></label>`).join('')}<button>Save settings</button></form>`;
+function calendar(full){const first=day(month+'-01'),n=new Date(first.getFullYear(),first.getMonth()+1,0).getDate();
+const all=[...S.events,...S.school];
+if(!full){const next=all.filter(r=>r.date>=iso()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);return next.map(r=>`<p>${r.date} · ${esc(r.text)}</p>`).join('')||'<p>Tap to add plans.</p>'}
+return `<div class="row"><button data-a="month" data-n="-1">‹</button><b>${first.toLocaleDateString('en-IE',{month:'long',year:'numeric'})}</b><button data-a="month" data-n="1">›</button></div><div class="cal">${[...'MTWTFSS'].map(x=>`<b>${x}</b>`).join('')}${'<span></span>'.repeat((first.getDay()+6)%7)}${Array.from({length:n},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0');return `<button class="${d==sel?'on':''}" data-a="day" data-d="${d}">${i+1}${all.some(r=>r.date==d)?' •':''}</button>`}).join('')}</div><h3>${sel}</h3>${list('events',r=>r.date==sel)}${S.school.filter(r=>r.date==sel).map(r=>`<p>School: ${esc(r.text)}</p>`).join('')}${form('events')}`}
+const C={
+today:['Today','#5eead4',f=>`<p class="big">${free()?free()+' days nicotine-free':'Quit day: '+S.quit}</p>${habit()}${f?`<p>Best streak: ${Math.max(S.best,free())} days. A slip isn't failure.<br>HSE QUITline: 1800 201 203, or text QUIT to 50100.</p><button data-a="slip">I slipped, restart tomorrow</button><h3>Tasks</h3>${form('tasks')}${list('tasks')}`:`<p>${S.tasks.filter(t=>!t.done).slice(0,3).map(t=>esc(t.text)).join('<br>')}</p>`}`],
+school:['School','#93c5fd',f=>f?form('school')+list('school'):list0('school')],
+run:['Running: 5k by end of March','#fca5a5',f=>{const b=Math.max(0,...S.runs.map(r=>+r.km));return `<p>Longest run: ${b} of 5 km</p>${bar(b,5)}<p>Log the distance you ran without stopping.</p>${f?form('runs')+list('runs'):''}`}],
+energy:['Energy','#fde047',f=>{const w=S.energy.filter(r=>r.date>ago(7)).sort((a,b)=>a.date.localeCompare(b.date));return (w.map(r=>`<div>${r.date.slice(5)} ${'▮'.repeat(r.level)}</div>`).join('')||'<p>Check in each evening.</p>')+(f?form('energy')+list('energy'):'')}],
+money:['Money','#86efac',money],
+cal:['Calendar','#c4b5fd',calendar],
+review:['Weekly review','#f9a8d4',f=>{const w=r=>r.date>ago(7)&&r.date<=iso();return `<p>Last 7 days: ${S.runs.filter(w).length} runs, ${S.energy.filter(w).length} check-ins.</p>${f?form('review')+list('review')+`<h3>Backup</h3><button data-a="backup">Save backup</button><label>Restore backup<input type="file" id="file" accept=".json"></label>`+set([['name','Your first name','text']]):''}`}]};
+function list0(k){return S[k].filter(r=>r.date>=iso()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3).map(r=>`<p>${r.date} · ${esc(r.text)}</p>`).join('')||'<p>Tap to add deadlines and tests.</p>'}
+function draw(){$('#m').innerHTML=`<header><h1>${S.name?esc(S.name)+'’s life':'My life'}</h1></header>`+Object.entries(C).map(([k,[t,c,f]])=>`<section style="--c:${c}" data-o="${k}" class="${k=='today'?'wide':''}" tabindex="0"><h2>${t}</h2>${f()}</section>`).join('');
+if(open){const[t,c,f]=C[open],y=$('#d').scrollTop;$('#d').style.setProperty('--c',c);$('#d').innerHTML=`<div class="row"><h2>${t}</h2><button data-a="close">Close</button></div>${f(1)}`;if(!$('#d').open)$('#d').showModal();$('#d').scrollTop=y}}
+document.onclick=e=>{const b=e.target.closest('[data-a]');if(!b){const s=e.target.closest('[data-o]');if(s){open=s.dataset.o;draw()}return}
+const{a,k,i,h,n,d}=b.dataset;
+if(a=='close'){$('#d').close();return}
+if(a=='done')S.tasks[i].done=!S.tasks[i].done;
+if(a=='del'){if(!confirm('Delete this?'))return;S[k].splice(i,1);edit=null}
+if(a=='edit')edit=[k,+i];
+if(a=='habit'){const x=S.habits[h]||=[];x.includes(iso())?x.splice(x.indexOf(iso()),1):x.push(iso())}
+if(a=='slip'){if(!confirm('Restart the count? You can do this.'))return;S.best=Math.max(S.best,free()-1);S.quit=ago(-1)}
+if(a=='day'){sel=d;edit=null}
+if(a=='month'){const x=day(month+'-15');x.setMonth(x.getMonth()+ +n);month=iso(x).slice(0,7)}
+if(a=='backup'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));l.download='life-backup.json';l.click();return}
+save();draw()};
+document.onsubmit=e=>{e.preventDefault();const k=e.target.dataset.k,v=Object.fromEntries(new FormData(e.target));
+if(k=='set')Object.assign(S,v);else if(edit&&edit[0]==k)Object.assign(S[k][edit[1]],v);else S[k].push(v);
+if(k=='events'){sel=v.date;month=v.date.slice(0,7)}edit=null;save();draw()};
+document.onchange=async e=>{if(e.target.id!='file')return;try{const x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.money))throw 0;if(confirm('Replace everything with this backup?')){S={...blank,...x};save();draw()}}catch(_){alert('That is not a dashboard backup')}};
+$('#d').onclose=()=>{open='';edit=null;draw()};
+document.onvisibilitychange=()=>draw();
+draw();
+try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+</script></html>
